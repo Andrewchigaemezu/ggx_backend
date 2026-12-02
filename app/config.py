@@ -43,6 +43,7 @@ class Config:
     JWT_TOKEN_LOCATION = ['headers']
     JWT_HEADER_NAME = 'Authorization'
     JWT_HEADER_TYPE = 'Bearer'
+    JWT_BLOCKLIST_TOKEN_CHECKS = ['access', 'refresh']
 
 
 class DevelopmentConfig(Config):

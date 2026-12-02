@@ -21,11 +21,11 @@ from flask import Flask
 from sqlalchemy import inspect, text, event
 from sqlalchemy.exc import IntegrityError
 from app.extensions import db
-from models.user import User, AccountStatus
-from models.role import Role, SystemRole
-from models.permission import Permission
-from models.user_role import UserRole
-from models.role_permission import RolePermission
+from app.models.user import User, AccountStatus
+from app.models.role import Role, SystemRole
+from app.models.permission import Permission
+from app.models.user_role import UserRole
+from app.models.role_permission import RolePermission
 
 
 class BaseModelTestCase(unittest.TestCase):

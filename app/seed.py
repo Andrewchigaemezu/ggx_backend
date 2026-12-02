@@ -11,9 +11,9 @@ import click
 from flask.cli import with_appcontext
 from sqlalchemy import func
 from app.extensions import db
-from models.permission import Permission
-from models.role import Role, SystemRole
-from models.role_permission import RolePermission
+from app.models.permission import Permission
+from app.models.role import Role, SystemRole
+from app.models.role_permission import RolePermission
 
 EXPECTED_ROLE_COUNT = 4
 EXPECTED_PERMISSION_COUNT = 33

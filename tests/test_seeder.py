@@ -32,11 +32,11 @@ from app.seed import (
     SeedResult,
     seed_rbac,
 )
-from models.permission import Permission
-from models.role import Role, SystemRole
-from models.role_permission import RolePermission
-from models.user import User
-from models.user_role import UserRole
+from app.models.permission import Permission
+from app.models.role import Role, SystemRole
+from app.models.role_permission import RolePermission
+from app.models.user import User
+from app.models.user_role import UserRole
 
 
 EXPECTED_BUYER_PERMISSIONS = {
