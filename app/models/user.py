@@ -86,6 +86,20 @@ class User(db.Model):
         nullable=True
     )
 
+    # JWT session invalidation cutoff timestamp (tokens issued prior are invalid)
+    tokens_valid_after = db.Column(
+        db.DateTime(timezone=True),
+        nullable=True
+    )
+
+    # JWT session version used for user-wide token invalidation
+    token_version = db.Column(
+        db.Integer,
+        nullable=False,
+        default=0,
+        server_default='0'
+    )
+
     # Audit timestamps
     created_at = db.Column(
         db.DateTime(timezone=True),
@@ -134,6 +148,14 @@ class User(db.Model):
     user_roles = db.relationship(
         'UserRole',
         foreign_keys='UserRole.user_id',
+        back_populates='user',
+        cascade='all, delete-orphan',
+        passive_deletes=True
+    )
+
+    action_tokens = db.relationship(
+        'UserActionToken',
+        foreign_keys='UserActionToken.user_id',
         back_populates='user',
         cascade='all, delete-orphan',
         passive_deletes=True

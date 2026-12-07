@@ -9,6 +9,7 @@ from app.models.permission import Permission
 from app.models.user_role import UserRole
 from app.models.role_permission import RolePermission
 from app.models.token_blocklist import TokenBlocklist, TokenType
+from app.models.user_action_token import UserActionToken, UserActionTokenPurpose
 
 __all__ = [
     'User',
@@ -20,4 +21,6 @@ __all__ = [
     'RolePermission',
     'TokenBlocklist',
     'TokenType',
+    'UserActionToken',
+    'UserActionTokenPurpose',
 ]

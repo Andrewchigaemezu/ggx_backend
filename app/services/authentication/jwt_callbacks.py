@@ -22,6 +22,13 @@ def _parse_user_uuid(identity) -> uuid.UUID | None:
         return None
 
 
+def _parse_token_version(value) -> int | None:
+    """Validate that a token_version value is a non-negative integer (excluding booleans)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
 def _jwt_error_response(error_code: str, message: str, status_code: int):
     """Return standardized JSON error payload for JWT failures."""
     return jsonify({
@@ -111,6 +118,24 @@ def register_jwt_callbacks(jwt_manager) -> None:
                     403,
                     f"User account is {user.account_status} and cannot access protected resources.",
                 ),
+            )
+            return False
+
+        token_version = _parse_token_version(jwt_payload.get('token_version'))
+        if token_version is None:
+            g._jwt_verification_failure = (
+                'invalid_token',
+                401,
+                'Token is missing a valid session version.',
+            )
+            return False
+
+        db_token_version = _parse_token_version(user.token_version)
+        if db_token_version is None or token_version != db_token_version:
+            g._jwt_verification_failure = (
+                'session_invalidated',
+                401,
+                'User session has been invalidated. Please sign in again.',
             )
             return False
 
