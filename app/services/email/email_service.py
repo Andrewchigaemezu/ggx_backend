@@ -13,8 +13,9 @@ from typing import Protocol, runtime_checkable
 
 logger = logging.getLogger(__name__)
 
-# Basic structural email format check (rejects whitespace, angle brackets, control chars,
-# multiple '@' symbols, and missing domain labels).
+# Lightweight structural email check (rejects whitespace, angle brackets, control chars,
+# multiple '@' symbols, and missing domain labels). This is intentionally structural only
+# and does not guarantee mailbox existence, DNS reachability, or full RFC 5322 compliance.
 _EMAIL_ADDRESS_RE = re.compile(
     r"^[^\s@<>()\[\]\\,;:\"\x00-\x1f\x7f]+@[^\s@<>()\[\]\\,;:\"\x00-\x1f\x7f]+\.[^\s@<>()\[\]\\,;:\"\x00-\x1f\x7f]+$"
 )
@@ -76,7 +77,12 @@ class EmailMessage:
         self.validate()
 
     def validate(self) -> None:
-        """Validate recipient address, subject, and message body content."""
+        """
+        Validate recipient address, subject, and message body content.
+
+        Recipient validation is intentionally structural only and does not
+        guarantee mailbox existence or full RFC 5322 compliance.
+        """
         if not isinstance(self.to, str):
             raise InvalidEmailMessageError("Recipient email address must be a string.")
         normalized_to = self.to.strip()
@@ -124,13 +130,13 @@ class EmailMessage:
 @dataclass(frozen=True, slots=True)
 class EmailSendResult:
     """
-    Outcome returned when an email provider accepts a send request.
+    Outcome representing successful provider acceptance of a send request.
 
-    Indicates provider request acceptance (e.g., an API submission ID), not
+    Returning this value inherently means the provider accepted the submission
+    for asynchronous dispatch (e.g., returned an API submission ID), not
     confirmed delivery to the recipient's inbox.
     """
     provider: str
-    accepted: bool = True
     provider_message_id: str | None = None
     status: str = EmailDispatchStatus.ACCEPTED
 
@@ -139,17 +145,23 @@ class EmailSendResult:
             raise ValueError("provider name must be a non-empty string.")
         object.__setattr__(self, 'provider', self.provider.strip())
 
-        if not isinstance(self.accepted, bool):
-            raise TypeError("accepted must be a boolean.")
+        if self.provider_message_id is not None:
+            if not isinstance(self.provider_message_id, str):
+                raise TypeError("provider_message_id must be a string or None.")
+            normalized_id = self.provider_message_id.strip()
+            if not normalized_id:
+                raise ValueError("provider_message_id cannot be empty when provided.")
+            object.__setattr__(self, 'provider_message_id', normalized_id)
 
-        if self.provider_message_id is not None and not isinstance(
-            self.provider_message_id, str
-        ):
-            raise TypeError("provider_message_id must be a string or None.")
-
-        if not isinstance(self.status, str) or not self.status.strip():
-            raise ValueError("status must be a non-empty string.")
-        object.__setattr__(self, 'status', self.status.strip())
+        if not isinstance(self.status, str):
+            raise TypeError("status must be a string.")
+        normalized_status = self.status.strip()
+        if normalized_status != EmailDispatchStatus.ACCEPTED:
+            raise ValueError(
+                f"Unsupported email dispatch status '{self.status}'. "
+                f"Only '{EmailDispatchStatus.ACCEPTED}' is supported."
+            )
+        object.__setattr__(self, 'status', normalized_status)
 
 
 @runtime_checkable
@@ -204,7 +216,7 @@ class EmailService:
         Raises:
             InvalidEmailMessageError: If the message is invalid.
             EmailDeliveryError: If the provider rejects the request or returns
-                an unaccepted/invalid result.
+                a malformed send result (treated as a non-retryable contract failure).
             UnexpectedEmailProviderError: If the provider raises an unexpected
                 exception outside the EmailServiceError hierarchy.
         """
@@ -229,14 +241,14 @@ class EmailService:
             raise UnexpectedEmailProviderError(
                 f"Email provider '{provider_name}' encountered an unexpected {type(exc).__name__}.",
                 provider=provider_name,
-                retryable=True,
+                retryable=False,
             ) from exc
 
-        if not isinstance(result, EmailSendResult) or not result.accepted:
+        if not isinstance(result, EmailSendResult):
             raise EmailDeliveryError(
-                f"Email provider '{provider_name}' did not confirm request acceptance.",
+                f"Email provider '{provider_name}' returned an invalid send result (contract failure).",
                 provider=provider_name,
-                retryable=True,
+                retryable=False,
             )
 
         logger.info(

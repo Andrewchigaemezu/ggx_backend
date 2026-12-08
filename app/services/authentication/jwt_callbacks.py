@@ -63,7 +63,7 @@ def register_jwt_callbacks(jwt_manager) -> None:
     def check_if_token_revoked(jwt_header: dict, jwt_payload: dict) -> bool:
         """Reject any access or refresh token whose JTI is recorded in PostgreSQL blocklist."""
         jti = jwt_payload.get('jti')
-        if not jti:
+        if not isinstance(jti, str) or not jti.strip():
             return True
 
         revoked_id = db.session.execute(
@@ -77,6 +77,7 @@ def register_jwt_callbacks(jwt_manager) -> None:
         Verify on every protected request that the user exists in PostgreSQL
         and holds an active account status.
         """
+        g.pop('_jwt_verification_failure', None)
         identity_claim = current_app.config.get('JWT_IDENTITY_CLAIM', 'sub')
         user_id = _parse_user_uuid(jwt_payload.get(identity_claim))
         if user_id is None:

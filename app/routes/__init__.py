@@ -4,6 +4,9 @@ Routes package.
 Registers API blueprints and route handlers for GGX Backend.
 """
 from flask import Blueprint, jsonify
+from app.routes.auth import auth_bp
+from app.routes.users import users_bp
+from app.routes.audit_logs import audit_logs_bp
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
@@ -24,3 +27,6 @@ def health_check():
 def register_routes(app):
     """Register application blueprints."""
     app.register_blueprint(api_bp)
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(users_bp)
+    app.register_blueprint(audit_logs_bp)

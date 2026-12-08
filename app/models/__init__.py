@@ -10,6 +10,7 @@ from app.models.user_role import UserRole
 from app.models.role_permission import RolePermission
 from app.models.token_blocklist import TokenBlocklist, TokenType
 from app.models.user_action_token import UserActionToken, UserActionTokenPurpose
+from app.models.audit_log import AuditLog, AuditLogImmutabilityError
 
 __all__ = [
     'User',
@@ -23,4 +24,6 @@ __all__ = [
     'TokenType',
     'UserActionToken',
     'UserActionTokenPurpose',
+    'AuditLog',
+    'AuditLogImmutabilityError',
 ]
