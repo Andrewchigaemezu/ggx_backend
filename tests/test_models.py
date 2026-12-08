@@ -12,6 +12,7 @@ along with their relational graph and constraint integrity.
 import os
 import sys
 import unittest
+from urllib.parse import urlparse
 import uuid
 
 # Ensure ggx_backend is in sys.path
@@ -28,31 +29,78 @@ from app.models.user_role import UserRole
 from app.models.role_permission import RolePermission
 
 
+_PROTECTED_DB_NAMES = frozenset({'ggx_dev', 'ggx_test', 'postgres', 'template0', 'template1'})
+_ALLOWED_DISPOSABLE_PREFIXES = ('ggx_models_', 'ggx_disposable_', 'ggx_cat_')
+
+
+def _normalize_postgres_url(raw_url: str) -> str:
+    if raw_url.startswith('postgres://'):
+        return raw_url.replace('postgres://', 'postgresql+psycopg://', 1)
+    if raw_url.startswith('postgresql://') and not raw_url.startswith('postgresql+psycopg://'):
+        return raw_url.replace('postgresql://', 'postgresql+psycopg://', 1)
+    return raw_url
+
+
+def _is_approved_disposable_db(db_name: str) -> bool:
+    return (
+        bool(db_name)
+        and db_name not in _PROTECTED_DB_NAMES
+        and 'prod' not in db_name.lower()
+        and any(db_name.startswith(prefix) for prefix in _ALLOWED_DISPOSABLE_PREFIXES)
+    )
+
+
 class BaseModelTestCase(unittest.TestCase):
     """
     Base test case establishing application context and database connection.
-    Supports running on an isolated in-memory SQLite database or a dedicated PostgreSQL test database.
-    Never executes destructive schema operations against development or production databases.
+    Supports running on an isolated in-memory SQLite database or an explicitly
+    approved disposable PostgreSQL test database.
+    Never executes destructive schema operations against ggx_dev, ggx_test, or production databases.
     """
     app = None
     is_postgresql = False
+    _disposable_pg_db = None
+
+    @classmethod
+    def _assert_safe_disposable_pg(cls):
+        active_db = db.session.execute(text("SELECT current_database();")).scalar_one()
+        if (
+            active_db in _PROTECTED_DB_NAMES
+            or active_db != cls._disposable_pg_db
+            or not _is_approved_disposable_db(active_db)
+        ):
+            raise RuntimeError(
+                f"SAFETY ERROR: Refusing destructive schema operation against protected/unapproved database '{active_db}'."
+            )
 
     @classmethod
     def setUpClass(cls):
         test_db_url = os.getenv('TEST_DATABASE_URL')
         dev_db_url = os.getenv('DATABASE_URL', '')
 
-        # Safety Guard: Ensure test DB is never the development database
-        if test_db_url:
-            if 'ggx_dev' in test_db_url or (dev_db_url and test_db_url == dev_db_url):
+        # Safety Guard: Never allow ggx_dev, persistent ggx_test, or non-disposable DBs
+        if test_db_url and test_db_url.strip():
+            trimmed = test_db_url.strip()
+            parsed = urlparse(trimmed)
+            target_db = parsed.path.lstrip('/')
+            if (
+                'ggx_dev' in trimmed
+                or 'ggx_test' in trimmed
+                or (dev_db_url and trimmed == dev_db_url.strip())
+                or not parsed.scheme.startswith('postgresql')
+                or not _is_approved_disposable_db(target_db)
+            ):
                 raise RuntimeError(
-                    "SAFETY ERROR: TEST_DATABASE_URL must not point to the development database (ggx_dev). "
-                    "A dedicated test database is required before executing test schema setup."
+                    "SAFETY ERROR: test_models.py performs create_all/drop_all and must only run against "
+                    "SQLite ':memory:' (unset TEST_DATABASE_URL) or an explicitly approved disposable PostgreSQL "
+                    "database ('ggx_models_*', 'ggx_disposable_*', or 'ggx_cat_*'), never ggx_dev or ggx_test."
                 )
-            cls.is_postgresql = 'postgres' in test_db_url
-            db_uri = test_db_url
+            cls.is_postgresql = True
+            cls._disposable_pg_db = target_db
+            db_uri = _normalize_postgres_url(trimmed)
         else:
             cls.is_postgresql = False
+            cls._disposable_pg_db = None
             db_uri = 'sqlite:///:memory:'
 
         app = Flask(__name__)
@@ -79,6 +127,8 @@ class BaseModelTestCase(unittest.TestCase):
                             return parts[idx]
                         return ""
                     dbapi_connection.create_function("split_part", 3, split_part)
+            else:
+                cls._assert_safe_disposable_pg()
 
             db.create_all()
 
@@ -89,8 +139,11 @@ class BaseModelTestCase(unittest.TestCase):
         if cls.app:
             with cls.app.app_context():
                 db.session.remove()
-                # Safe teardown: only drop tables on dedicated test DB or SQLite
+                # Safe teardown: only drop tables on SQLite or verified disposable PostgreSQL DB
+                if cls.is_postgresql:
+                    cls._assert_safe_disposable_pg()
                 db.drop_all()
+                db.engine.dispose()
 
     def setUp(self):
         self.ctx = self.app.app_context()

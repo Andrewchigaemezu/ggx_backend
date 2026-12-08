@@ -41,7 +41,8 @@ from app.services.audit_logging import (
     record_audit_event,
 )
 
-EXPECTED_AUDIT_MIGRATION_REVISION = 'c7a1f3e9b402'
+EXPECTED_AUDIT_MIGRATION_REVISION = 'd8b4e2a19f03'
+ALLOWED_AUDIT_MIGRATION_REVISIONS = frozenset({'c7a1f3e9b402', 'd8b4e2a19f03'})
 
 
 def _normalize_postgres_test_url(raw_url: str) -> str:
@@ -106,9 +107,10 @@ def _create_migrated_test_app():
                     "Apply Phase 2E migrations to ggx_test before running tests."
                 )
             alembic_rev = conn.execute(text("SELECT version_num FROM alembic_version;")).scalar_one_or_none()
-            if alembic_rev != EXPECTED_AUDIT_MIGRATION_REVISION:
+            if alembic_rev not in ALLOWED_AUDIT_MIGRATION_REVISIONS:
                 raise RuntimeError(
-                    f"ggx_test Alembic revision is '{alembic_rev}', expected '{EXPECTED_AUDIT_MIGRATION_REVISION}'."
+                    f"ggx_test Alembic revision is '{alembic_rev}', expected one of "
+                    f"{sorted(ALLOWED_AUDIT_MIGRATION_REVISIONS)}."
                 )
 
     return app, real_engine

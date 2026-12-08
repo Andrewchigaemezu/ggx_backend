@@ -89,6 +89,7 @@ EXPECTED_OPERATIONS_STAFF_PERMISSIONS = {
     'disputes.communicate',
     'disputes.resolve',
     'audit_logs.view',
+    'catalogue.view_all',
 }
 
 
@@ -180,11 +181,14 @@ class SeederCatalogVerificationTests(unittest.TestCase):
         self.assertTrue(all(r['is_system'] is True for r in INITIAL_SYSTEM_ROLES))
 
     def test_approved_permissions_count_and_modules(self):
-        self.assertEqual(len(INITIAL_PERMISSIONS), 33)
+        self.assertEqual(len(INITIAL_PERMISSIONS), 35)
         names = [p['name'] for p in INITIAL_PERMISSIONS]
-        self.assertEqual(len(set(names)), 33)
+        self.assertEqual(len(set(names)), 35)
+        self.assertIn('catalogue.view_all', names)
+        self.assertIn('catalogue.manage', names)
 
         modules = {name.split('.', 1)[0] for name in names}
+        self.assertEqual(len(modules), 10)
         self.assertEqual(
             modules,
             {
@@ -197,21 +201,33 @@ class SeederCatalogVerificationTests(unittest.TestCase):
                 'disputes',
                 'reviews',
                 'audit_logs',
+                'catalogue',
             },
         )
 
     def test_approved_matrix_counts_and_validity(self):
         all_perm_names = {p['name'] for p in INITIAL_PERMISSIONS}
-        self.assertEqual(set(ROLE_PERMISSION_MATRIX[SystemRole.BUYER]), EXPECTED_BUYER_PERMISSIONS)
-        self.assertEqual(set(ROLE_PERMISSION_MATRIX[SystemRole.SELLER]), EXPECTED_SELLER_PERMISSIONS)
-        self.assertEqual(
-            set(ROLE_PERMISSION_MATRIX[SystemRole.OPERATIONS_STAFF]),
-            EXPECTED_OPERATIONS_STAFF_PERMISSIONS,
-        )
-        self.assertEqual(set(ROLE_PERMISSION_MATRIX[SystemRole.SUPER_ADMIN]), all_perm_names)
+        buyer_perms = set(ROLE_PERMISSION_MATRIX[SystemRole.BUYER])
+        seller_perms = set(ROLE_PERMISSION_MATRIX[SystemRole.SELLER])
+        staff_perms = set(ROLE_PERMISSION_MATRIX[SystemRole.OPERATIONS_STAFF])
+        super_admin_perms = set(ROLE_PERMISSION_MATRIX[SystemRole.SUPER_ADMIN])
+
+        self.assertEqual(buyer_perms, EXPECTED_BUYER_PERMISSIONS)
+        self.assertEqual(seller_perms, EXPECTED_SELLER_PERMISSIONS)
+        self.assertEqual(staff_perms, EXPECTED_OPERATIONS_STAFF_PERMISSIONS)
+        self.assertEqual(super_admin_perms, all_perm_names)
+
+        self.assertNotIn('catalogue.view_all', buyer_perms)
+        self.assertNotIn('catalogue.manage', buyer_perms)
+        self.assertNotIn('catalogue.view_all', seller_perms)
+        self.assertNotIn('catalogue.manage', seller_perms)
+        self.assertIn('catalogue.view_all', staff_perms)
+        self.assertNotIn('catalogue.manage', staff_perms)
+        self.assertIn('catalogue.view_all', super_admin_perms)
+        self.assertIn('catalogue.manage', super_admin_perms)
 
         total_mappings = sum(len(perms) for perms in ROLE_PERMISSION_MATRIX.values())
-        self.assertEqual(total_mappings, 76)
+        self.assertEqual(total_mappings, 79)
 
 
 class RoleSeedingTests(BaseSeederTestCase):
@@ -257,20 +273,26 @@ class RoleSeedingTests(BaseSeederTestCase):
 
 
 class PermissionSeedingTests(BaseSeederTestCase):
-    """Verify 33 approved permissions, module derivation, descriptions, and reuse."""
+    """Verify 35 approved permissions, module derivation, descriptions, and reuse."""
 
-    def test_creates_all_33_permissions_with_modules_and_descriptions(self):
+    def test_creates_all_35_permissions_with_modules_and_descriptions(self):
         result = seed_rbac(session=self.session)
-        self.assertEqual(result.permissions_created, 33)
+        self.assertEqual(result.permissions_created, 35)
         self.assertEqual(result.permissions_reused, 0)
         self.assertEqual(result.conflicts, [])
 
         perms = self.session.execute(db.select(Permission)).scalars().all()
-        self.assertEqual(len(perms), 33)
+        self.assertEqual(len(perms), 35)
 
         expected = {p['name']: p['description'] for p in INITIAL_PERMISSIONS}
         actual = {p.name: p.description for p in perms}
         self.assertEqual(actual, expected)
+
+        perms_by_name = {perm.name: perm for perm in perms}
+        self.assertIn('catalogue.view_all', perms_by_name)
+        self.assertIn('catalogue.manage', perms_by_name)
+        self.assertEqual(perms_by_name['catalogue.view_all'].module, 'catalogue')
+        self.assertEqual(perms_by_name['catalogue.manage'].module, 'catalogue')
 
         for perm in perms:
             self.assertEqual(perm.module, perm.name.split('.', 1)[0])
@@ -286,7 +308,7 @@ class PermissionSeedingTests(BaseSeederTestCase):
 
         result = seed_rbac(session=self.session)
         self.assertEqual(result.permissions_reused, 1)
-        self.assertEqual(result.permissions_created, 32)
+        self.assertEqual(result.permissions_created, 34)
         self.assertEqual(result.conflicts, [])
 
         matching = self.session.execute(
@@ -307,20 +329,31 @@ class MappingSeedingTests(BaseSeederTestCase):
 
     def test_role_permission_assignments_match_approved_matrix(self):
         result = seed_rbac(session=self.session)
-        self.assertEqual(result.mappings_created, 76)
+        self.assertEqual(result.mappings_created, 79)
         self.assertEqual(result.mappings_existing, 0)
 
-        self.assertEqual(self._get_role_permission_names('buyer'), EXPECTED_BUYER_PERMISSIONS)
-        self.assertEqual(self._get_role_permission_names('seller'), EXPECTED_SELLER_PERMISSIONS)
-        self.assertEqual(
-            self._get_role_permission_names('operations_staff'),
-            EXPECTED_OPERATIONS_STAFF_PERMISSIONS,
-        )
+        buyer_perms = self._get_role_permission_names('buyer')
+        seller_perms = self._get_role_permission_names('seller')
+        staff_perms = self._get_role_permission_names('operations_staff')
+        super_admin_perms = self._get_role_permission_names('super_admin')
+
+        self.assertEqual(buyer_perms, EXPECTED_BUYER_PERMISSIONS)
+        self.assertEqual(seller_perms, EXPECTED_SELLER_PERMISSIONS)
+        self.assertEqual(staff_perms, EXPECTED_OPERATIONS_STAFF_PERMISSIONS)
         all_expected = {p['name'] for p in INITIAL_PERMISSIONS}
-        self.assertEqual(self._get_role_permission_names('super_admin'), all_expected)
+        self.assertEqual(super_admin_perms, all_expected)
+
+        self.assertNotIn('catalogue.view_all', buyer_perms)
+        self.assertNotIn('catalogue.manage', buyer_perms)
+        self.assertNotIn('catalogue.view_all', seller_perms)
+        self.assertNotIn('catalogue.manage', seller_perms)
+        self.assertIn('catalogue.view_all', staff_perms)
+        self.assertNotIn('catalogue.manage', staff_perms)
+        self.assertIn('catalogue.view_all', super_admin_perms)
+        self.assertIn('catalogue.manage', super_admin_perms)
 
         total_mappings = self.session.execute(db.select(RolePermission)).scalars().all()
-        self.assertEqual(len(total_mappings), 76)
+        self.assertEqual(len(total_mappings), 79)
         for rp in total_mappings:
             self.assertIsNotNone(rp.role)
             self.assertIsNotNone(rp.permission)
@@ -333,8 +366,8 @@ class IdempotencyTests(BaseSeederTestCase):
     def test_repeated_seeding_is_idempotent(self):
         first = seed_rbac(session=self.session)
         self.assertEqual(first.roles_created, 4)
-        self.assertEqual(first.permissions_created, 33)
-        self.assertEqual(first.mappings_created, 76)
+        self.assertEqual(first.permissions_created, 35)
+        self.assertEqual(first.mappings_created, 79)
 
         first_pairs = set(
             self.session.execute(
@@ -346,9 +379,9 @@ class IdempotencyTests(BaseSeederTestCase):
         self.assertEqual(second.roles_created, 0)
         self.assertEqual(second.roles_reused, 4)
         self.assertEqual(second.permissions_created, 0)
-        self.assertEqual(second.permissions_reused, 33)
+        self.assertEqual(second.permissions_reused, 35)
         self.assertEqual(second.mappings_created, 0)
-        self.assertEqual(second.mappings_existing, 76)
+        self.assertEqual(second.mappings_existing, 79)
         self.assertEqual(second.conflicts, [])
 
         second_pairs = set(
@@ -358,8 +391,8 @@ class IdempotencyTests(BaseSeederTestCase):
         )
         self.assertEqual(first_pairs, second_pairs)
         self.assertEqual(self.session.execute(db.select(func.count(Role.id))).scalar_one(), 4)
-        self.assertEqual(self.session.execute(db.select(func.count(Permission.id))).scalar_one(), 33)
-        self.assertEqual(self.session.execute(db.select(func.count(RolePermission.id))).scalar_one(), 76)
+        self.assertEqual(self.session.execute(db.select(func.count(Permission.id))).scalar_one(), 35)
+        self.assertEqual(self.session.execute(db.select(func.count(RolePermission.id))).scalar_one(), 79)
 
     def test_outer_transaction_isolates_internal_seeder_commit(self):
         result = seed_rbac(session=self.session)
@@ -412,8 +445,8 @@ class PreservationTests(BaseSeederTestCase):
 
         # Total counts equal seeded + unrelated
         self.assertEqual(self.session.execute(db.select(func.count(Role.id))).scalar_one(), 5)
-        self.assertEqual(self.session.execute(db.select(func.count(Permission.id))).scalar_one(), 34)
-        self.assertEqual(self.session.execute(db.select(func.count(RolePermission.id))).scalar_one(), 77)
+        self.assertEqual(self.session.execute(db.select(func.count(Permission.id))).scalar_one(), 36)
+        self.assertEqual(self.session.execute(db.select(func.count(RolePermission.id))).scalar_one(), 80)
 
 
 class ConflictAndFailureTests(BaseSeederTestCase):
@@ -519,6 +552,13 @@ class ConflictAndFailureTests(BaseSeederTestCase):
             'Create a marketplace listing.',
         )
 
+    def test_unexpected_catalogue_manage_on_operations_staff_aborts_and_preserves(self):
+        self._assert_unexpected_mapping_aborts_and_preserves(
+            'operations_staff',
+            'catalogue.manage',
+            'Create, update, configure, publish, and manage catalogue records.',
+        )
+
     def test_unexpected_custom_permission_on_foundational_role_aborts(self):
         self._assert_unexpected_mapping_aborts_and_preserves(
             'buyer',
@@ -550,8 +590,8 @@ class CLIRegistrationTests(BaseSeederTestCase):
 
         self.assertEqual(cli_result.exit_code, 0)
         self.assertIn('roles(created=4, reused=0)', cli_result.output)
-        self.assertIn('permissions(created=33, reused=0)', cli_result.output)
-        self.assertIn('mappings(created=76, existing=0)', cli_result.output)
+        self.assertIn('permissions(created=35, reused=0)', cli_result.output)
+        self.assertIn('mappings(created=79, existing=0)', cli_result.output)
 
     def test_seed_rbac_cli_exits_nonzero_on_conflict(self):
         conflicting_role = Role(

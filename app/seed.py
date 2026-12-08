@@ -2,8 +2,8 @@
 Database seeder for GGX foundational Identity & Access roles and permissions.
 
 Provides an idempotent `seed_rbac(session=None)` routine and the `seed-rbac`
-Flask CLI command to populate the 4 system roles, 33 approved permissions,
-and 76 role-permission mappings without overwriting existing records or
+Flask CLI command to populate the 4 system roles, 35 approved permissions,
+and 79 role-permission mappings without overwriting existing records or
 modifying unrelated database data.
 """
 from dataclasses import dataclass, field
@@ -16,9 +16,9 @@ from app.models.role import Role, SystemRole
 from app.models.role_permission import RolePermission
 
 EXPECTED_ROLE_COUNT = 4
-EXPECTED_PERMISSION_COUNT = 33
-EXPECTED_MODULE_COUNT = 9
-EXPECTED_MAPPING_COUNT = 76
+EXPECTED_PERMISSION_COUNT = 35
+EXPECTED_MODULE_COUNT = 10
+EXPECTED_MAPPING_COUNT = 79
 
 
 class SeedConflictError(RuntimeError):
@@ -78,7 +78,7 @@ INITIAL_SYSTEM_ROLES: tuple[dict[str, object], ...] = (
 )
 
 
-# Approved 33 permissions across 9 modules
+# Approved 35 permissions across 10 modules
 INITIAL_PERMISSIONS: tuple[dict[str, str], ...] = (
     # Profiles (2)
     {'name': 'profiles.view_own', 'description': "View one's own profile."},
@@ -122,10 +122,13 @@ INITIAL_PERMISSIONS: tuple[dict[str, str], ...] = (
     {'name': 'reviews.create_own', 'description': 'Submit a review for an eligible completed transaction.'},
     # Audit Logs (1)
     {'name': 'audit_logs.view', 'description': 'View administrative and transaction audit records.'},
+    # Catalogue (2)
+    {'name': 'catalogue.view_all', 'description': 'View and inspect administrative game catalogue records and configuration.'},
+    {'name': 'catalogue.manage', 'description': 'Create, update, configure, publish, and manage catalogue records.'},
 )
 
 
-# Approved role-to-permission assignments (76 mappings total)
+# Approved role-to-permission assignments (79 mappings total)
 ROLE_PERMISSION_MATRIX: dict[str, tuple[str, ...]] = {
     SystemRole.BUYER: (
         'profiles.view_own',
@@ -175,6 +178,7 @@ ROLE_PERMISSION_MATRIX: dict[str, tuple[str, ...]] = {
         'disputes.communicate',
         'disputes.resolve',
         'audit_logs.view',
+        'catalogue.view_all',
     ),
     SystemRole.SUPER_ADMIN: tuple(p['name'] for p in INITIAL_PERMISSIONS),
 }
@@ -261,8 +265,8 @@ def _validate_seed_catalogue() -> None:
 
 def seed_rbac(session=None) -> SeedResult:
     """
-    Idempotently seed the 4 foundational system roles, 33 approved permissions,
-    and 76 role-permission mappings.
+    Idempotently seed the 4 foundational system roles, 35 approved permissions,
+    and 79 role-permission mappings.
 
     Performs preflight conflict detection across existing roles, permissions, and
     existing foundational role-permission mappings before writing any records.
