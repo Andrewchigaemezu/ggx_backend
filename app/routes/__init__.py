@@ -7,6 +7,10 @@ from flask import Blueprint, jsonify
 from app.routes.auth import auth_bp
 from app.routes.users import users_bp
 from app.routes.audit_logs import audit_logs_bp
+from app.routes.catalogue_admin_config import catalogue_admin_config_bp
+from app.routes.catalogue_admin_core import admin_core_catalogue_bp
+from app.routes.catalogue_admin_fields import catalogue_admin_fields_bp
+from app.routes.catalogue_public import public_catalogue_bp
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
@@ -30,3 +34,7 @@ def register_routes(app):
     app.register_blueprint(auth_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(audit_logs_bp)
+    app.register_blueprint(public_catalogue_bp)
+    app.register_blueprint(admin_core_catalogue_bp)
+    app.register_blueprint(catalogue_admin_fields_bp)
+    app.register_blueprint(catalogue_admin_config_bp)

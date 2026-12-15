@@ -34,6 +34,7 @@ from app.services.audit_logging import (
     AuditLoggingServiceError,
     record_audit_event,
 )
+from app.services.query_utils import escape_like_pattern
 
 logger = logging.getLogger(__name__)
 
@@ -262,10 +263,6 @@ def _validate_positive_int(value: int, *, field_name: str, minimum: int = 1, max
     if maximum is not None and value > maximum:
         raise UserManagementValidationError(f"{field_name} cannot exceed {maximum}.")
     return value
-
-
-def _escape_like_pattern(value: str) -> str:
-    return value.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
 
 
 def _build_profile_snapshot(user: User, roles: tuple[str, ...]) -> UserProfileSnapshot:
@@ -507,7 +504,7 @@ def list_users(
     if normalized_status is not None:
         filters.append(User.account_status == normalized_status)
     if normalized_search is not None:
-        pattern = f"%{_escape_like_pattern(normalized_search)}%"
+        pattern = f"%{escape_like_pattern(normalized_search)}%"
         filters.append(
             or_(
                 User.email.ilike(pattern, escape='\\'),
